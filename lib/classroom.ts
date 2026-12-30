@@ -31,6 +31,7 @@ export type Work = {
 export type ScoreEntry = Pick<Work, "assignmentId" | "studentId" | "score">;
 export type Rule = { classId: string; label: string; minimum: number };
 export type Database = {
+  Bonuses: { studentId: string; classId: string; points: number }[];
   Classes: Classroom[]; Enrollments: Student[]; Sessions: Lesson[]; Attendance: Attendance[];
   Categories: Category[]; Assignments: Assignment[]; StudentWork: Work[]; GradeRules: Rule[];
 };
@@ -38,7 +39,7 @@ export type Database = {
 export function emptyDatabase(): Database {
   return {
     Classes: [], Enrollments: [], Sessions: [], Attendance: [], Categories: [],
-    Assignments: [], StudentWork: [], GradeRules: [],
+    Assignments: [], StudentWork: [], GradeRules: [], Bonuses: [],
   };
 }
 
@@ -52,6 +53,7 @@ export function classroomView(db: Database, room: Classroom) {
   const assignmentIds = new Set(assignments.map(row => row.id));
   return {
     room, students, lessons, assignments,
+    bonuses: db.Bonuses.filter(row => row.classId === room.id),
     attendance: db.Attendance.filter(row => lessonIds.has(row.lessonId)),
     categories: db.Categories.filter(row => row.classId === room.id),
     work: db.StudentWork.filter(row => assignmentIds.has(row.assignmentId)),
@@ -97,6 +99,7 @@ export function attendanceTotals(records: Attendance[]) {
 }
 
 export function calculateGrades(view: ClassView) {
+  const bonuses = new Map(view.bonuses.map(row => [row.studentId, row.points]));
   const weight = view.categories.reduce((sum, category) => sum.plus(category.weight), new Decimal(0));
   const settingsIssue = !weight.equals(100) ? "น้ำหนักรวมต้องเท่ากับ 100%" :
     !view.rules.some(rule => rule.minimum === 0) ? "ยังไม่ได้กำหนดช่วงเกรด" : "";
@@ -143,11 +146,13 @@ export function calculateGrades(view: ClassView) {
         weighted: missing || maximum.isZero() ? null : earned.div(maximum).times(category.weight).toNumber(),
       };
     });
-    const score = issues.length ? null :
-      Number((2n * totalNumerator + totalDenominator) / (2n * totalDenominator)) / 100;
+    const bonus = bonuses.get(student.id) ?? 0;
+    const baseCents = Number((2n * totalNumerator + totalDenominator) / (2n * totalDenominator));
+    const base = issues.length ? null : baseCents / 100;
+    const score = issues.length ? null : (baseCents + bonus * 100) / 100;
     const grade = score === null ? "" :
       [...view.rules].sort((a, b) => b.minimum - a.minimum).find(rule => score >= rule.minimum)?.label ?? "";
-    return { student, categories, score, grade, issues };
+    return { student, categories, base, bonus, score, grade, issues };
   });
   return { weight: weight.toNumber(), settingsIssue, students };
 }
@@ -168,6 +173,7 @@ export function scoreKey(studentId: string, assignmentId: string) {
 }
 
 const id = z.uuid();
+const bonusEntry = z.object({ studentId: id, points: z.number().min(0).max(5).multipleOf(0.5) });
 const required = z.string().trim().min(1).max(160);
 const note = z.string().trim().max(1000);
 const date = z.iso.date();
@@ -193,6 +199,7 @@ export const mutationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("importStudents"), ...classFields, students: z.array(studentInput).min(1).max(500) }),
   z.object({ type: z.literal("editStudent"), ...classFields, studentId: id, student: studentInput }),
   z.object({ type: z.literal("deleteStudent"), ...classFields, studentId: id }),
+  z.object({ type: z.literal("setBonus"), ...classFields, ...bonusEntry.shape }),
   z.object({ type: z.literal("openLesson"), ...classFields, date, period: z.number().int().min(1).max(30) }),
   z.object({ type: z.literal("editLesson"), ...classFields, lessonId: id, date, period: z.number().int().min(1).max(30) }),
   z.object({ type: z.literal("deleteLesson"), ...classFields, lessonId: id }),
@@ -214,8 +221,9 @@ export const mutationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("deleteScoreItem"), ...classFields, assignmentId: id }),
   z.object({
     type: z.literal("saveScores"), ...classFields,
-    rows: z.array(z.object({ studentId: id, assignmentId: id, score: score.nullable() })).min(1).max(6000),
-  }),
+    rows: z.array(z.object({ studentId: id, assignmentId: id, score: score.nullable() })).max(6000),
+    bonuses: z.array(bonusEntry).max(6000).optional(),
+  }).refine(data => data.rows.length > 0 || Boolean(data.bonuses?.length)),
   z.object({
     type: z.literal("saveWork"), ...classFields, assignmentId: id,
     rows: z.array(z.object({

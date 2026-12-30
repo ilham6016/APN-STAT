@@ -6,8 +6,9 @@ import {
   attendanceLabels, attendanceStatuses, attendanceTotals, calculateGrades, scoreItemType, submissionLabels,
   submissionStatus, thaiDate, type ClassView, type Student,
 } from "@/lib/classroom";
-import { Empty, Field, Panel, type SaveProps } from "./ui";
+import { Empty, Field, ModalForm, Panel, type SaveProps } from "./ui";
 import { Gradebook } from "./gradebook";
+import { BonusSelect } from "./bonus-select";
 
 const gradeSections = [["book", "สมุดคะแนน"], ["summary", "สรุปเกรด"], ["rules", "เกณฑ์ตัดเกรด"]] as const;
 
@@ -27,45 +28,54 @@ export function GradesPage({ view, save, busy, openStudent, today }: SaveProps &
 function GradeSummary({ view, save, busy, openStudent }: SaveProps & {
   view: ClassView; openStudent: (id: string) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const closing = !view.room.closed;
   const report = calculateGrades(view);
   const incomplete = report.students.filter(row => row.score === null).length;
   return <>
+    {confirming && <ModalForm title={closing ? "ยืนยันปิดภาคเรียน" : "ยืนยันเปิดชั้นเรียนอีกครั้ง"}
+      detail={closing ? "ระบบจะเก็บผลภาคเรียนนี้ไว้ และชั้นเรียนจะเปลี่ยนเป็นโหมดอ่านอย่างเดียวจนกว่าจะเปิดอีกครั้ง"
+        : "หลังเปิดชั้นเรียนอีกครั้ง จะสามารถแก้ไขผลการเรียนและข้อมูลชั้นเรียนได้"}
+      busy={busy} dismiss={() => setConfirming(false)} submitLabel={closing ? "ยืนยันปิดภาคเรียน" : "ยืนยันเปิดชั้นเรียน"}
+      submit={(_data, reportError) => save({ type: "setClassClosed", classId: view.room.id,
+        revision: view.room.revision, closed: closing }, reportError)} />}
     <Panel title="สรุปผลการเรียน" detail={"น้ำหนักรวม " + report.weight + "% · สรุปผลได้ " + (report.students.length - incomplete) +
       "/" + report.students.length + " คน"} action={<a className="button secondary" href={"/api/classes/" + view.room.id + "/csv"}>
         <Download size={17} /> ส่งออกผลการเรียน
       </a>}>
       {report.settingsIssue && <p className="inline-error panel-toolbar" role="alert">{report.settingsIssue}</p>}
-      <GradeTable report={report} openStudent={openStudent} />
+      <GradeTable report={report} openStudent={openStudent} busy={busy} setBonus={view.room.closed ? undefined :
+        (studentId, points) => save({ type: "setBonus", classId: view.room.id, revision: view.room.revision, studentId, points })} />
       <div className="panel-footer form-actions">
         {incomplete > 0 && <span className="muted">ตรวจคะแนนที่ขาดตามรายการในตารางก่อนปิดภาคเรียน</span>}
         <button className="button secondary" disabled={busy || (!view.room.closed &&
-          Boolean(incomplete || report.settingsIssue || !report.students.length))} onClick={() => {
-          const closed = !view.room.closed;
-          if (window.confirm(closed ? "ยืนยันปิดชั้นเรียนและเก็บผลภาคเรียนนี้?" : "ยืนยันเปิดชั้นเรียนเพื่อแก้ไขข้อมูล?")) {
-            void save({ type: "setClassClosed", classId: view.room.id, revision: view.room.revision, closed });
-          }
-        }}><LockKeyhole size={16} /> {view.room.closed ? "เปิดชั้นเรียนอีกครั้ง" : "ปิดภาคเรียน"}</button>
+          Boolean(incomplete || report.settingsIssue || !report.students.length))} onClick={() => setConfirming(true)}>
+          <LockKeyhole size={16} /> {view.room.closed ? "เปิดชั้นเรียนอีกครั้ง" : "ปิดภาคเรียน"}</button>
       </div>
     </Panel>
   </>;
 }
 
-function GradeTable({ report, openStudent }: {
+function GradeTable({ report, openStudent, busy, setBonus }: {
+  busy: boolean; setBonus?: (studentId: string, points: number) => Promise<boolean>;
   report: ReturnType<typeof calculateGrades>; openStudent: (id: string) => void;
 }) {
-  return !report.students.length ? <Empty>ยังไม่มีนักเรียนสำหรับสรุปคะแนน</Empty> : <div className="table-wrap"><table>
+  return !report.students.length ? <Empty>ยังไม่มีนักเรียนสำหรับสรุปคะแนน</Empty> : <div className="table-wrap"><table className="records summary-table">
     <thead><tr><th>เลขที่</th><th>นักเรียน</th>{report.students[0].categories.map(row => <th key={row.id}>{row.name}</th>)}
-      <th>คะแนนรวม / 100</th><th>เกรด</th><th>รายการที่ต้องแก้</th></tr></thead>
+      <th>คะแนนเดิม / 100</th><th>คะแนนช่วย / 5</th><th>คะแนนรวม / 105</th><th>เกรด</th><th>รายการที่ต้องแก้</th></tr></thead>
     <tbody>{report.students.map(row => <tr key={row.student.id}>
-      <td>{row.student.number}</td>
+      <td data-label="เลขที่">{row.student.number}</td>
       <td><button className="text-button" onClick={() => openStudent(row.student.id)}>{row.student.name}</button><small>{row.student.code}</small></td>
-      {row.categories.map(category => <td key={category.id}>
+      {row.categories.map(category => <td key={category.id} data-label={category.name}>
         {category.weighted?.toFixed(2) ?? "—"}
         {category.missing > 0 && <small>ได้ {category.earned}/{category.gradedMaximum} · รอ {category.missing} งาน</small>}
       </td>)}
-      <td><strong>{row.score?.toFixed(2) ?? "ยังสรุปไม่ได้"}</strong></td>
-      <td>{row.grade ? <span className="badge green">{row.grade}</span> : "—"}</td>
-      <td className="report-issues">{row.issues.length ? row.issues.join(" · ") : "—"}</td>
+      <td data-label="คะแนนเดิม / 100">{row.base?.toFixed(2) ?? "—"}</td>
+      <td data-label="คะแนนช่วย / 5"><BonusSelect name={row.student.name} points={row.bonus} disabled={busy}
+        onChange={setBonus && (points => void setBonus(row.student.id, points))} /></td>
+      <td data-label="รวม / 105"><strong>{row.score?.toFixed(2) ?? "ยังสรุปไม่ได้"}</strong></td>
+      <td data-label="เกรด">{row.grade ? <span className="badge green">{row.grade}</span> : "—"}</td>
+      <td className="report-issues" data-label="รายการที่ต้องแก้">{row.issues.length ? row.issues.join(" · ") : "—"}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -237,7 +247,7 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
       <dl className="student-metrics">
         <div><dt><CalendarCheck size={17} /> เข้าชั้นเรียน</dt><dd>{attended}/{checked} <small>คาบที่เช็กแล้ว</small></dd></div>
         <div><dt><ClipboardList size={17} /> ส่งงานแล้ว</dt><dd>{submitted}/{assignedWork.length} <small>งานที่ได้รับ</small></dd></div>
-        <div><dt><GraduationCap size={17} /> คะแนนรวม</dt><dd>{report.score === null ? "ยังสรุปไม่ได้" : report.score.toFixed(2)}
+        <div><dt><GraduationCap size={17} /> คะแนนรวม / 105 · ช่วย +{report.bonus}</dt><dd>{report.score === null ? "ยังสรุปไม่ได้" : report.score.toFixed(2)}
           {report.grade && <small>เกรด {report.grade}</small>}</dd></div>
       </dl>
       {report.issues.length > 0 && <div className="panel-toolbar"><strong>สาเหตุที่ยังสรุปผลไม่ได้</strong><span>{report.issues.join(" · ")}</span></div>}
@@ -269,7 +279,7 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
       </ul></section>}
     </dialog>
     <Panel title="รายการงานและคะแนนรายบุคคล">
-      {!works.size ? <Empty>ยังไม่มีรายการสำหรับนักเรียนคนนี้</Empty> : <div className="table-wrap"><table>
+      {!works.size ? <Empty>ยังไม่มีรายการสำหรับนักเรียนคนนี้</Empty> : <div className="table-wrap"><table className="records student-work">
         <thead><tr><th>รายการ</th><th>วันที่</th><th>สถานะ</th><th>คะแนน</th><th>ข้อเสนอแนะ</th><th>รายละเอียด</th></tr></thead>
         <tbody>{view.assignments.flatMap(assignment => {
           const row = works.get(assignment.id);
@@ -277,21 +287,21 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
           const scoreOnly = assignment.type === scoreItemType;
           const status = submissionStatus(row, assignment.due, now);
           return [<tr key={assignment.id}><td>{assignment.name}{!row.active && <small>ออกจากรายชื่อผู้รับงาน</small>}</td>
-            <td>{thaiDate(scoreOnly ? assignment.assigned : assignment.due)}</td><td>{scoreOnly ? <span className="badge neutral">คะแนนย่อย</span> :
+            <td data-label="วันที่">{thaiDate(scoreOnly ? assignment.assigned : assignment.due)}</td><td data-label="สถานะ">{scoreOnly ? <span className="badge neutral">คะแนนย่อย</span> :
               <span className={"badge " + status}>{submissionLabels[status]}</span>}</td>
-            <td>{row.score === null ? row.received || scoreOnly ? "รอคะแนน" : "—" : row.score + "/" + assignment.maximum}</td>
-            <td>{row.feedback || "—"}</td>
+            <td data-label="คะแนน">{row.score === null ? row.received || scoreOnly ? "รอคะแนน" : "—" : row.score + "/" + assignment.maximum}</td>
+            <td data-label="ข้อเสนอแนะ">{row.feedback || "—"}</td>
             <td>{!scoreOnly && <button className="text-button" onClick={() => openAssignment(assignment.id)}>เปิดงาน <ArrowRight size={15} /></button>}</td></tr>];
         })}</tbody>
       </table></div>}
     </Panel>
     <Panel title="ประวัติเข้าเรียน">
-      {!attendance.length ? <Empty>ยังไม่มีผลเช็กชื่อ</Empty> : <div className="table-wrap"><table>
+      {!attendance.length ? <Empty>ยังไม่มีผลเช็กชื่อ</Empty> : <div className="table-wrap"><table className="records student-lessons">
         <thead><tr><th>วันที่</th><th>คาบ</th><th>สถานะ</th><th>หมายเหตุ</th><th>รายละเอียด</th></tr></thead>
         <tbody>{view.lessons.flatMap(lesson => {
           const row = attendanceByLesson.get(lesson.id);
-          return !row ? [] : [<tr key={lesson.id}><td>{thaiDate(lesson.date)}</td><td>{lesson.period}</td>
-            <td><span className={"badge " + row.status}>{attendanceLabels[row.status]}</span></td><td>{row.note || "—"}</td>
+          return !row ? [] : [<tr key={lesson.id}><td>{thaiDate(lesson.date)}</td><td data-label="คาบ">{lesson.period}</td>
+            <td><span className={"badge " + row.status}>{attendanceLabels[row.status]}</span></td><td data-label="หมายเหตุ">{row.note || "—"}</td>
             <td><button className="text-button" onClick={() => openLesson(lesson.id)}>เปิดคาบ <ArrowRight size={15} /></button></td></tr>];
         })}</tbody>
       </table></div>}

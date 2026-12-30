@@ -6,7 +6,7 @@ import type { ClassView, Student } from "@/lib/classroom";
 import { enrolledAt, thaiDate } from "@/lib/classroom";
 import { prepareRosterCsv } from "@/lib/classroom-csv";
 import { CsvImport } from "./csv-import";
-import { ConfirmDeletion, Empty, Field, fields, Panel, str, Submit, type SaveProps } from "./ui";
+import { ConfirmDeletion, Empty, Field, fields, ModalForm, Panel, str, Submit, type SaveProps } from "./ui";
 
 export function CreateClass({ save, busy, today }: SaveProps & { today: string }) {
   return <Panel title="สร้างชั้นเรียน">
@@ -56,7 +56,7 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
   const shown = students.filter(row => (row.name + " " + row.code + " " + row.number).toLocaleLowerCase("th").includes(query));
 
   useEffect(() => {
-    if (editor && editorRef.current) {
+    if (editor === "bulk" && editorRef.current) {
       editorRef.current.scrollIntoView({ block: "start",
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }
@@ -122,12 +122,12 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
           type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
         {query && <span className="muted">พบ {shown.length} จาก {students.length} คน</span>}
       </div>}
-      {!shown.length ? <Empty>{students.length ? "ไม่พบรายชื่อที่ค้นหา" : "ยังไม่มีนักเรียนในชั้นเรียนนี้"}</Empty> : <div className="table-wrap"><table>
+      {!shown.length ? <Empty>{students.length ? "ไม่พบรายชื่อที่ค้นหา" : "ยังไม่มีนักเรียนในชั้นเรียนนี้"}</Empty> : <div className="table-wrap"><table className="records roster-table">
         <thead><tr><th>เลขที่</th><th>รหัสนักเรียน</th><th>ชื่อ–สกุล</th><th>เข้าเรียน</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
         <tbody>{shown.map(student => <tr key={student.id}>
-          <td>{student.number}</td><td>{student.code}</td>
+          <td data-label="เลขที่">{student.number}</td><td data-label="รหัส">{student.code}</td>
           <td><button className="text-button" onClick={() => openStudent(student.id)}>{student.name}</button></td>
-          <td>{thaiDate(student.joined)}</td>
+          <td data-label="เข้าเรียน">{thaiDate(student.joined)}</td>
           <td><span className={"badge " + (enrolledAt(student, today) ? "green" : "neutral")}>
             {student.joined > today ? "รอเข้าเรียน" : student.left && student.left <= today ? "ย้ายออก" : "กำลังเรียน"}
           </span></td>
@@ -140,10 +140,10 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
         </tr>)}</tbody>
       </table></div>}
     </Panel>
-    {editor && !room.closed && <div ref={editorRef} className="scroll-target"><Panel title={editor === "bulk" ? "นำเข้ารายชื่อ" : current ? "แก้ไขข้อมูลนักเรียน" : "เพิ่มนักเรียน"} action={
+    {editor === "bulk" && !room.closed && <div ref={editorRef} className="scroll-target"><Panel title="นำเข้ารายชื่อ" action={
       <button className="button secondary" onClick={() => setEditor(null)}>ปิด</button>
     }>
-      {editor === "bulk" ? <div className="panel-form">
+      <div className="panel-form">
         <Field label="วางรหัสนักเรียน เลขที่ และชื่อ–สกุล คั่นด้วยแท็บหรือจุลภาค โดยไม่ใส่หัวตาราง">
           <textarea rows={5} value={bulk} placeholder="22001,1,กานต์พิชชา วัฒนะ" onChange={event => {
             setBulk(event.target.value); setPreview(null); setError("");
@@ -162,11 +162,14 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
             }
           }}><Check size={17} /> ยืนยันเพิ่มรายชื่อ</button>}
         </div>
-      </div> : <form className="panel-form" key={current?.id ?? "new"} onSubmit={async event => {
-        const student = studentFromForm(fields(event));
-        const ok = await save(current ? { type: "editStudent", ...classFields, studentId: current.id, student } :
-          { type: "addStudents", ...classFields, students: [student] });
-        if (ok) setEditor(null);
+      </div>
+    </Panel></div>}
+    {(editor === "new" || current) && !room.closed && <ModalForm key={current?.id ?? "new"}
+      title={current ? "แก้ไขข้อมูลนักเรียน" : "เพิ่มนักเรียน"} detail={room.name + " · " + room.room}
+      busy={busy} dismiss={() => setEditor(null)} submitLabel="บันทึกทะเบียน" submit={(data, reportError) => {
+        const student = studentFromForm(data);
+        return save(current ? { type: "editStudent", ...classFields, studentId: current.id, student } :
+          { type: "addStudents", ...classFields, students: [student] }, reportError);
       }}>
         <div className="form-grid">
           <Field label="รหัสนักเรียน"><input name="code" defaultValue={current?.code} required /></Field>
@@ -175,8 +178,6 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
           <Field label="วันเข้าเรียน"><input name="joined" type="date" min={room.start} max={room.end} defaultValue={current?.joined ?? joining} required /></Field>
           <Field label="วันย้ายออก (วันแรกที่ไม่อยู่ในห้อง)"><input name="left" type="date" defaultValue={current?.left} /></Field>
         </div>
-        <div className="form-actions"><Submit busy={busy}>บันทึกทะเบียน</Submit></div>
-      </form>}
-    </Panel></div>}
+    </ModalForm>}
   </>;
 }

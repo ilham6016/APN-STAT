@@ -15,6 +15,7 @@ const tables = {
   Assignments: ["id", "classId", "type", "name", "detail", "assigned", "due", "categoryId", "maximum"],
   StudentWork: ["assignmentId", "studentId", "active", "received", "link", "score", "feedback", "note"],
   GradeRules: ["classId", "label", "minimum"],
+  Bonuses: ["studentId", "classId", "points"],
 } as const satisfies { [K in keyof Database]: readonly (keyof Database[K][number])[] };
 type Table = keyof typeof tables;
 type Cell = string | number | boolean | null;
@@ -214,7 +215,7 @@ async function saveWorkbook(state: Awaited<ReturnType<typeof workbook>>, db: Dat
 
 async function loadDemo() {
   try {
-    return JSON.parse(await readFile(demoFile, "utf8")) as Database;
+    return { Bonuses: [], ...JSON.parse(await readFile(demoFile, "utf8")) } as Database;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     const db = createDemo();

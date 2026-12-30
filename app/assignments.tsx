@@ -5,7 +5,7 @@ import { ArrowRight, ClipboardList, Link2, Plus } from "lucide-react";
 import {
   type Assignment, type ClassView, type Work, scoreItemType, submissionLabels, submissionStatus, thaiDate, workTypes,
 } from "@/lib/classroom";
-import { Empty, Field, fields, Panel, str, Submit, type SaveProps } from "./ui";
+import { Empty, Field, ModalForm, Panel, str, Submit, useDetailPanel, type SaveProps } from "./ui";
 
 function workBadge(row: Work, assignment: Assignment, now: string) {
   const status = submissionStatus(row, assignment.due, now);
@@ -18,19 +18,19 @@ export function AssignmentsPage({ view, now, selected, select, save, busy }: Sav
   const [creating, setCreating] = useState(false);
   const assignments = view.assignments.filter(row => row.type !== scoreItemType);
   const assignment = assignments.find(row => row.id === selected);
+  const details = useDetailPanel(assignment?.id, select);
   const today = now.slice(0, 10);
   const assigned = today < view.room.start ? view.room.start : today > view.room.end ? view.room.end : today;
   return <>
     <Panel title="รายการงาน" detail={assignments.length + " งานในภาคเรียน"} action={!view.room.closed &&
-      <button className="button primary" onClick={() => setCreating(!creating)}><Plus size={17} /> {creating ? "ปิดแบบฟอร์ม" : "สร้างงาน"}</button>}>
-      {creating && !view.room.closed && <form className="panel-form form-divider" onSubmit={async event => {
-        const form = fields(event);
-        if (await save({
+      <button className="button primary" disabled={busy} onClick={() => setCreating(true)}><Plus size={17} /> สร้างงาน</button>}>
+      {creating && !view.room.closed && <ModalForm title="สร้างงานหรือการบ้าน" wide
+        busy={busy} dismiss={() => setCreating(false)} submitLabel="บันทึกงาน"
+        submit={(form, reportError) => save({
           type: "addAssignment", classId: view.room.id, revision: view.room.revision, name: str(form, "name"),
           typeName: str(form, "type") as (typeof workTypes)[number], detail: str(form, "detail"), assigned: str(form, "assigned"),
           due: str(form, "due"), categoryId: str(form, "category"), maximum: Number(str(form, "maximum")),
-        })) setCreating(false);
-      }}>
+        }, reportError)}>
         <div className="form-grid">
           <Field label="ชื่องาน"><input name="name" required /></Field>
           <Field label="ประเภท"><select name="type">{workTypes.map(type => <option key={type}>{type}</option>)}</select></Field>
@@ -40,25 +40,26 @@ export function AssignmentsPage({ view, now, selected, select, save, busy }: Sav
           <Field label="คะแนนเต็ม"><input type="number" name="maximum" min="0.01" max="100000" step="0.01" required defaultValue={10} /></Field>
         </div>
         <Field label="คำชี้แจง"><textarea rows={2} name="detail" maxLength={1000} /></Field>
-        <div className="form-actions"><Submit busy={busy}>บันทึกงาน</Submit></div>
-      </form>}
-      {!assignments.length ? <Empty>ยังไม่มีงานหรือการบ้านในชั้นเรียนนี้</Empty> : <div className="table-wrap"><table>
+      </ModalForm>}
+      {!assignments.length ? <Empty>ยังไม่มีงานหรือการบ้านในชั้นเรียนนี้</Empty> : <div className="table-wrap"><table className="records assignments-table">
         <thead><tr><th>งาน</th><th>กำหนดส่ง</th><th>ส่งแล้ว</th><th>ค้างส่ง</th><th>รอตรวจ</th><th>รายละเอียด</th></tr></thead>
         <tbody>{assignments.map(item => {
           const work = view.work.filter(row => row.assignmentId === item.id && row.active);
           const submitted = work.filter(row => row.received);
           const overdue = work.filter(row => submissionStatus(row, item.due, now) === "overdue").length;
-          return <tr key={item.id}>
+          return <tr key={item.id} data-selected={item.id === selected}>
             <td><div className="table-title"><span className="soft-icon"><ClipboardList size={17} /></span><div><strong>{item.name}</strong><small>{item.type} · {item.maximum} คะแนน</small></div></div></td>
-            <td>{thaiDate(item.due)} · {item.due.slice(11)} น.</td><td>{submitted.length}/{work.length}</td>
-            <td>{overdue ? <span className="badge overdue">{overdue} คน</span> : "—"}</td>
-            <td>{submitted.filter(row => row.score === null).length}</td>
-            <td><button className="text-button" onClick={() => select(item.id)}>เปิดงาน <ArrowRight size={15} /></button></td>
+            <td data-label="กำหนดส่ง">{thaiDate(item.due)} · {item.due.slice(11)} น.</td><td data-label="ส่งแล้ว">{submitted.length}/{work.length}</td>
+            <td data-label="ค้างส่ง">{overdue ? <span className="badge overdue">{overdue} คน</span> : "—"}</td>
+            <td data-label="รอตรวจ">{submitted.filter(row => row.score === null).length}</td>
+            <td><button className="text-button" onClick={() => details.open(item.id)}>เปิดงาน <ArrowRight size={15} /></button></td>
           </tr>;
         })}</tbody>
       </table></div>}
     </Panel>
-    {assignment && <WorkEditor key={assignment.id + "/" + view.room.revision} {...{ view, assignment, now, save, busy }} />}
+    {assignment && <div ref={details.ref} tabIndex={-1} className="scroll-target">
+      <WorkEditor key={assignment.id + "/" + view.room.revision} {...{ view, assignment, now, save, busy }} />
+    </div>}
   </>;
 }
 
@@ -96,7 +97,7 @@ function WorkEditor({ view, assignment, now, save, busy }: SaveProps & {
           <option value="review">ส่งแล้วรอตรวจ</option><option value="graded">ตรวจแล้ว</option>
         </select></label>}
       </div>
-      {shown.length ? <div className="table-wrap"><table className="work-table">
+      {shown.length ? <div className="table-wrap"><table className="records work-table">
         <thead><tr><th>นักเรียน</th>{editingRecipients ? <th>มอบหมายงาน</th> : <><th>สถานะการส่ง</th><th>เวลารับจริง (เวลาไทย)</th><th>คะแนน</th><th>รายละเอียดการตรวจ</th></>}</tr></thead>
         <tbody>{shown.map(row => {
           const student = assignments.get(row.studentId)!;
@@ -105,12 +106,12 @@ function WorkEditor({ view, assignment, now, save, busy }: SaveProps & {
             {editingRecipients ? <td><label className="checkbox"><input type="checkbox" checked={row.active}
               onChange={event => update(row.studentId, { active: event.target.checked })} /> รับงานนี้</label></td> : <>
               <td>{workBadge(row, assignment, now)}<small>{row.score !== null ? "ตรวจแล้ว" : row.received ? "รอตรวจ" : "ยังไม่มีคะแนน"}</small></td>
-              <td>{view.room.closed ? row.received.replace("T", " ") || "—" : <div className="work-date">
+              <td data-label="เวลารับจริง (เวลาไทย)">{view.room.closed ? row.received.replace("T", " ") || "—" : <div className="work-date">
                 <input aria-label={"เวลารับงาน " + student.name} type="datetime-local" value={row.received}
                   min={assignment.assigned + "T00:00"} max={now} onChange={event => update(row.studentId, { received: event.target.value })} />
                 {!row.received && <button type="button" className="text-button" onClick={() => update(row.studentId, { received: now })}>รับตอนนี้</button>}
               </div>}</td>
-              <td>{view.room.closed ? row.score ?? "—" : <input aria-label={"คะแนน " + student.name} className="score-input" type="number" min="0" max={assignment.maximum} step="0.01"
+              <td data-label="คะแนน">{view.room.closed ? row.score ?? "—" : <input aria-label={"คะแนน " + student.name} className="score-input" type="number" min="0" max={assignment.maximum} step="0.01"
                 value={row.score ?? ""} onChange={event => update(row.studentId, { score: event.target.value === "" ? null : Number(event.target.value) })} />}</td>
               <td><details><summary>ดูรายละเอียด</summary>
                 <div className="work-extra">
