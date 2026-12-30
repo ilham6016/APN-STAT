@@ -105,6 +105,7 @@ export function applyMutation(db: Database, mutation: Mutation, requestId: strin
       const { studentId } = mutation;
       check(view.students.some(row => row.id === studentId), "ไม่พบนักเรียนในชั้นเรียนนี้");
       db.Enrollments = db.Enrollments.filter(row => row.id !== studentId);
+      db.Bonuses = db.Bonuses.filter(row => row.studentId !== studentId);
       db.Attendance = db.Attendance.filter(row => row.studentId !== studentId);
       db.StudentWork = db.StudentWork.filter(row => row.studentId !== studentId);
       break;
@@ -137,12 +138,18 @@ export function applyMutation(db: Database, mutation: Mutation, requestId: strin
       db.StudentWork.push(...students.map(row => newWork(assignmentId, row)));
       break;
     }
+    case "setBonus":
     case "saveScores": {
       const items = new Map(view.assignments.map(row => [row.id, row]));
       const students = new Map(view.students.map(row => [row.id, row]));
       const records = new Map(view.work.filter(row => row.active).map(row => [scoreKey(row.studentId, row.assignmentId), row]));
       const seen = new Set<string>();
-      const updates = mutation.rows.map(row => {
+      const scoreRows = mutation.type === "saveScores" ? mutation.rows : [];
+      const bonusRows = mutation.type === "setBonus" ? [mutation] : mutation.bonuses ?? [];
+      const bonusIds = new Set(bonusRows.map(row => row.studentId));
+      check(bonusIds.size === bonusRows.length, "พบคะแนนช่วยซ้ำสำหรับนักเรียนคนเดียวกัน");
+      for (const studentId of bonusIds) check(students.has(studentId), "ไม่พบนักเรียนในชั้นเรียนนี้");
+      const updates = scoreRows.map(row => {
         const key = scoreKey(row.studentId, row.assignmentId);
         const item = items.get(row.assignmentId);
         const student = students.get(row.studentId);
@@ -154,6 +161,12 @@ export function applyMutation(db: Database, mutation: Mutation, requestId: strin
         return { record, score: row.score };
       });
       for (const update of updates) update.record.score = update.score;
+      if (bonusRows.length) {
+        db.Bonuses = db.Bonuses.filter(row => !bonusIds.has(row.studentId));
+        for (const { studentId, points } of bonusRows) {
+          if (points) db.Bonuses.push({ studentId, classId: room.id, points });
+        }
+      }
       break;
     }
     case "editScoreItem":

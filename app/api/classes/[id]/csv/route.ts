@@ -20,11 +20,11 @@ export async function GET(request: Request, context: RouteContext<"/api/classes/
     const grades = calculateGrades(view);
     const lines = [
       ["รหัสนักเรียน", "เลขที่", "ชื่อ–สกุล", ...view.categories.map(row => row.name),
-        "คะแนนรวม", "เกรด", "รายการที่ต้องแก้"],
+        "คะแนนเดิม / 100", "คะแนนช่วย / 5", "คะแนนรวม / 105", "เกรด", "รายการที่ต้องแก้"],
       ...grades.students.map(row => [
         row.student.code, String(row.student.number), row.student.name,
         ...row.categories.map(category => category.weighted?.toFixed(2) ?? ""),
-        row.score?.toFixed(2) ?? "", row.grade, row.issues.join(" | "),
+        row.base?.toFixed(2) ?? "", String(row.bonus), row.score?.toFixed(2) ?? "", row.grade, row.issues.join(" | "),
       ]),
     ];
     return csvResponse(encodeCsv(lines), "classroom-grades.csv");
