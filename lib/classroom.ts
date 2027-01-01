@@ -98,6 +98,21 @@ export function attendanceTotals(records: Attendance[]) {
   return counts;
 }
 
+const percentFormat = new Intl.NumberFormat("th-TH", { style: "percent", maximumFractionDigits: 1 });
+
+export function attendanceRate(totals: ReturnType<typeof attendanceTotals>) {
+  const attended = totals.present + totals.late;
+  const checked = attended + totals.leave + totals.absent;
+  return { attended, checked, absent: totals.absent, leave: totals.leave,
+    ratio: checked ? attended / checked : null,
+    label: checked ? percentFormat.format(attended / checked) : "ยังไม่มีผลเช็กชื่อ" };
+}
+
+export function rosterAttendance(records: Attendance[]) {
+  const groups = groupRows(records, row => row.studentId);
+  return new Map(Array.from(groups, ([id, rows]) => [id, attendanceRate(attendanceTotals(rows))]));
+}
+
 export function calculateGrades(view: ClassView) {
   const bonuses = new Map(view.bonuses.map(row => [row.studentId, row.points]));
   const weight = view.categories.reduce((sum, category) => sum.plus(category.weight), new Decimal(0));

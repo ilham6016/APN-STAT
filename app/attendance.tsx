@@ -9,6 +9,7 @@ export function AttendancePage({ view, today, selected, select, save, busy }: Sa
   view: ClassView; today: string; selected: string; select: (id: string) => void;
 }) {
   const { room, lessons } = view;
+  const [date, setDate] = useState(today < room.start ? room.start : today > room.end ? room.end : today);
   const [deletion, setDeletion] = useState<{ lesson: Lesson; revision: number; count: number } | null>(null);
   const lesson = lessons.find(row => row.id === selected);
   const details = useDetailPanel(lesson?.id, select);
@@ -23,7 +24,7 @@ export function AttendancePage({ view, today, selected, select, save, busy }: Sa
         void save({ type: "deleteLesson", classId: room.id, revision: deletion.revision, lessonId: deletion.lesson.id });
       }}
     />}
-    {!room.closed && <Panel title="เปิดคาบเรียน">
+    {!room.closed && <Panel title="เช็กชื่อรายคาบ" detail="เลือกวันที่และคาบที่สอนเพื่อเช็กชื่อย้อนหลัง หากเคยบันทึกแล้ว ระบบจะเปิดผลเดิมให้แก้ไข">
       <form className="panel-form compact-form" onSubmit={async event => {
         const data = fields(event);
         const date = str(data, "date");
@@ -33,9 +34,9 @@ export function AttendancePage({ view, today, selected, select, save, busy }: Sa
         else await save({ type: "openLesson", ...classFields, date, period });
       }}>
         <Field label="วันที่เรียน"><input name="date" type="date" required min={room.start} max={room.end}
-          defaultValue={today < room.start ? room.start : today > room.end ? room.end : today} /></Field>
+          value={date} onChange={event => setDate(event.target.value)} /></Field>
         <Field label="คาบที่"><input name="period" type="number" min="1" max="30" defaultValue="1" required /></Field>
-        <Submit busy={busy}><CalendarCheck size={17} /> เปิดคาบ</Submit>
+        <Submit busy={busy}><CalendarCheck size={17} /> {date && date < today ? "เช็กชื่อย้อนหลัง" : "เปิดคาบ"}</Submit>
       </form>
     </Panel>}
     {lesson && <div ref={details.ref} tabIndex={-1} className="scroll-target">

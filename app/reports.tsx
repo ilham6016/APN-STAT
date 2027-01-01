@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { ArrowRight, CalendarCheck, CalendarX2, ClipboardCheck, ClipboardList, Clock3, Download, GraduationCap, ListChecks, LockKeyhole, Plus, Trash2, TrendingDown, X } from "lucide-react";
 import {
-  attendanceLabels, attendanceStatuses, attendanceTotals, calculateGrades, scoreItemType, submissionLabels,
+  attendanceLabels, attendanceRate, attendanceStatuses, attendanceTotals, calculateGrades, scoreItemType, submissionLabels,
   submissionStatus, thaiDate, type ClassView, type Student,
 } from "@/lib/classroom";
 import { Empty, Field, ModalForm, Panel, type SaveProps } from "./ui";
@@ -224,8 +224,7 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
   const followUps = overdue.length + lowScores.length + awaiting.length + attendanceIssues.length;
   const assignedWork = activeWork.filter(({ item }) => item.type !== scoreItemType);
   const submitted = assignedWork.filter(({ work }) => work.received).length;
-  const checked = attendance.length - totals.unchecked;
-  const attended = totals.present + totals.late;
+  const { checked, attended, label } = attendanceRate(totals);
   const openItem = (item: ClassView["assignments"][number]) => {
     dialog.current?.close();
     if (item.type === scoreItemType) openGrades();
@@ -245,7 +244,8 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
         </select></label>
       </div>
       <dl className="student-metrics">
-        <div><dt><CalendarCheck size={17} /> เข้าชั้นเรียน</dt><dd>{attended}/{checked} <small>คาบที่เช็กแล้ว</small></dd></div>
+        <div><dt><CalendarCheck size={17} /> อัตราเข้าเรียน</dt><dd>{label}
+          {checked > 0 && <small>มาและสาย {attended} จาก {checked} คาบที่เช็กแล้ว</small>}</dd></div>
         <div><dt><ClipboardList size={17} /> ส่งงานแล้ว</dt><dd>{submitted}/{assignedWork.length} <small>งานที่ได้รับ</small></dd></div>
         <div><dt><GraduationCap size={17} /> คะแนนรวม / 105 · ช่วย +{report.bonus}</dt><dd>{report.score === null ? "ยังสรุปไม่ได้" : report.score.toFixed(2)}
           {report.grade && <small>เกรด {report.grade}</small>}</dd></div>

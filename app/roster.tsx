@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, Pencil, Plus, Search, Trash2, Upload, Users } from "lucide-react";
 import type { ClassView, Student } from "@/lib/classroom";
-import { enrolledAt, thaiDate } from "@/lib/classroom";
+import { enrolledAt, rosterAttendance, thaiDate } from "@/lib/classroom";
 import { prepareRosterCsv } from "@/lib/classroom-csv";
 import { CsvImport } from "./csv-import";
 import { ConfirmDeletion, Empty, Field, fields, ModalForm, Panel, str, Submit, type SaveProps } from "./ui";
@@ -40,6 +40,7 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
   view: ClassView; today: string; openStudent: (id: string) => void;
 }) {
   const { room, students } = view;
+  const rates = useMemo(() => rosterAttendance(view.attendance), [view.attendance]);
   const [editor, setEditor] = useState<"new" | "bulk" | Student | null>(null);
   const [deletion, setDeletion] = useState<{ student: Student; revision: number } | null>(null);
   const [bulk, setBulk] = useState("");
@@ -47,13 +48,26 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
   const [error, setError] = useState("");
   const [upload, setUpload] = useState(false);
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("attendance");
+  const [belowOnly, setBelowOnly] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const current = typeof editor === "object" ? editor : null;
   const classFields = { classId: room.id, revision: room.revision };
   const joining = today < room.start ? room.start : today > room.end ? room.end : today;
   const csv = "/api/classes/" + room.id + "/csv";
   const query = search.trim().toLocaleLowerCase("th");
-  const shown = students.filter(row => (row.name + " " + row.code + " " + row.number).toLocaleLowerCase("th").includes(query));
+  const shown = students.filter(row => {
+    const ratio = rates.get(row.id)?.ratio;
+    if (belowOnly && (ratio == null || ratio >= 0.8)) return false;
+    return (row.name + " " + row.code + " " + row.number).toLocaleLowerCase("th").includes(query);
+  });
+  if (sortBy === "attendance") {
+    shown.sort((a, b) => {
+      const first = rates.get(a.id)?.ratio ?? 2;
+      const second = rates.get(b.id)?.ratio ?? 2;
+      return first - second || a.number - b.number;
+    });
+  }
 
   useEffect(() => {
     if (editor === "bulk" && editorRef.current) {
@@ -120,24 +134,34 @@ export function Roster({ view, save, busy, today, openStudent }: SaveProps & {
       {!!students.length && <div className="panel-toolbar">
         <label className="search-control"><Search size={17} /><input aria-label="ค้นหานักเรียน" placeholder="ค้นหาชื่อ รหัส หรือเลขที่"
           type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
-        {query && <span className="muted">พบ {shown.length} จาก {students.length} คน</span>}
+        <label className="inline-field">เรียงตาม <select value={sortBy} onChange={event => setSortBy(event.target.value)}>
+          <option value="attendance">อัตราเข้าเรียน น้อยไปมาก</option><option value="number">เลขที่</option>
+        </select></label>
+        <label className="checkbox"><input type="checkbox" checked={belowOnly} onChange={event => setBelowOnly(event.target.checked)} /> เข้าเรียนต่ำกว่า 80%</label>
+        {(query || belowOnly) && <span className="muted" role="status">พบ {shown.length} จาก {students.length} คน</span>}
       </div>}
-      {!shown.length ? <Empty>{students.length ? "ไม่พบรายชื่อที่ค้นหา" : "ยังไม่มีนักเรียนในชั้นเรียนนี้"}</Empty> : <div className="table-wrap"><table className="records roster-table">
-        <thead><tr><th>เลขที่</th><th>รหัสนักเรียน</th><th>ชื่อ–สกุล</th><th>เข้าเรียน</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
-        <tbody>{shown.map(student => <tr key={student.id}>
+      {!shown.length ? <Empty>{students.length ? "ไม่พบนักเรียนที่ตรงกับเงื่อนไข" : "ยังไม่มีนักเรียนในชั้นเรียนนี้"}</Empty> : <div className="table-wrap"><table className="records roster-table">
+        <thead><tr><th>เลขที่</th><th>รหัสนักเรียน</th><th>ชื่อ–สกุล</th><th>วันที่เข้าเรียน</th><th>สถานะ</th><th>อัตราเข้าเรียน</th><th>จัดการ</th></tr></thead>
+        <tbody>{shown.map(student => {
+          const rate = rates.get(student.id);
+          return <tr key={student.id}>
           <td data-label="เลขที่">{student.number}</td><td data-label="รหัส">{student.code}</td>
           <td><button className="text-button" onClick={() => openStudent(student.id)}>{student.name}</button></td>
-          <td data-label="เข้าเรียน">{thaiDate(student.joined)}</td>
+          <td data-label="วันที่เข้าเรียน">{thaiDate(student.joined)}</td>
           <td><span className={"badge " + (enrolledAt(student, today) ? "green" : "neutral")}>
             {student.joined > today ? "รอเข้าเรียน" : student.left && student.left <= today ? "ย้ายออก" : "กำลังเรียน"}
           </span></td>
+          <td data-label="อัตราเข้าเรียน">{rate?.checked ? <><strong>{rate.label}</strong>
+            <small>มาและสาย {rate.attended}/{rate.checked} คาบที่เช็กแล้ว</small></> : "ยังไม่มีผลเช็กชื่อ"}
+            <small>ขาด {rate?.absent ?? 0} ครั้ง · ลา {rate?.leave ?? 0} ครั้ง</small></td>
           <td>{!room.closed && <div className="row-controls">
             <button type="button" aria-label={"แก้ไข " + student.name} title="แก้ไขนักเรียน" className="icon-button"
               disabled={busy} onClick={() => setEditor(student)}><Pencil size={16} /></button>
             <button type="button" aria-label={"ลบนักเรียน " + student.name} title="ลบนักเรียน" className="icon-button destructive-icon"
               disabled={busy} onClick={() => setDeletion({ student, revision: room.revision })}><Trash2 size={16} /></button>
           </div>}</td>
-        </tr>)}</tbody>
+        </tr>;
+        })}</tbody>
       </table></div>}
     </Panel>
     {editor === "bulk" && !room.closed && <div ref={editorRef} className="scroll-target"><Panel title="นำเข้ารายชื่อ" action={
