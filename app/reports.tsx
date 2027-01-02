@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ArrowRight, CalendarCheck, CalendarX2, ClipboardCheck, ClipboardList, Clock3, Download, GraduationCap, ListChecks, LockKeyhole, Plus, Trash2, TrendingDown, X } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarX2, ClipboardCheck, Download, GraduationCap, ListChecks, LockKeyhole, Plus, Trash2, TrendingDown, X } from "lucide-react";
 import {
-  attendanceLabels, attendanceRate, attendanceStatuses, attendanceTotals, calculateGrades, scoreItemType, submissionLabels,
-  submissionStatus, thaiDate, type ClassView, type Student,
+  attendanceLabels, attendanceRate, attendanceStatuses, attendanceTotals, calculateGrades,
+  thaiDate, type ClassView, type Student,
 } from "@/lib/classroom";
 import { Empty, Field, ModalForm, Panel, type SaveProps } from "./ui";
 import { Gradebook } from "./gradebook";
@@ -68,7 +68,7 @@ function GradeTable({ report, openStudent, busy, setBonus }: {
       <td><button className="text-button" onClick={() => openStudent(row.student.id)}>{row.student.name}</button><small>{row.student.code}</small></td>
       {row.categories.map(category => <td key={category.id} data-label={category.name}>
         {category.weighted?.toFixed(2) ?? "—"}
-        {category.missing > 0 && <small>ได้ {category.earned}/{category.gradedMaximum} · รอ {category.missing} งาน</small>}
+        {category.missing > 0 && <small>ได้ {category.earned}/{category.gradedMaximum} · รอ {category.missing} รายการ</small>}
       </td>)}
       <td data-label="คะแนนเดิม / 100">{row.base?.toFixed(2) ?? "—"}</td>
       <td data-label="คะแนนช่วย / 5"><BonusSelect name={row.student.name} points={row.bonus} disabled={busy}
@@ -197,8 +197,8 @@ function StudentCharts({ categories, totals, totalLessons }: {
   </div>;
 }
 
-export function StudentPage({ view, student, now, openLesson, openAssignment, openGrades, openRoster, selectStudent }: {
-  view: ClassView; student: Student; now: string; openLesson: (id: string) => void; openAssignment: (id: string) => void;
+export function StudentPage({ view, student, now, openLesson, openGrades, openRoster, selectStudent }: {
+  view: ClassView; student: Student; now: string; openLesson: (id: string) => void;
   openGrades: () => void; openRoster: () => void; selectStudent: (id: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -212,24 +212,19 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
     const work = works.get(item.id);
     return work?.active ? [{ item, work }] : [];
   });
-  const overdue = activeWork.filter(({ item, work }) =>
-    item.type !== scoreItemType && submissionStatus(work, item.due, now) === "overdue");
   const lowScores = activeWork.filter(({ item, work }) => work.score !== null && work.score * 2 < item.maximum);
   const awaiting = activeWork.filter(({ item, work }) =>
-    work.score === null && (item.type === scoreItemType ? item.assigned <= now.slice(0, 10) : Boolean(work.received)));
+    work.score === null && item.assigned <= now.slice(0, 10));
   const attendanceIssues = view.lessons.flatMap(lesson => {
     const row = attendanceByLesson.get(lesson.id);
     return row && (row.status === "late" || row.status === "absent") ? [{ lesson, row }] : [];
   });
-  const followUps = overdue.length + lowScores.length + awaiting.length + attendanceIssues.length;
-  const assignedWork = activeWork.filter(({ item }) => item.type !== scoreItemType);
-  const submitted = assignedWork.filter(({ work }) => work.received).length;
+  const followUps = lowScores.length + awaiting.length + attendanceIssues.length;
   const { checked, attended, label } = attendanceRate(totals);
-  const openItem = (item: ClassView["assignments"][number]) => {
+  function showGrades() {
     dialog.current?.close();
-    if (item.type === scoreItemType) openGrades();
-    else openAssignment(item.id);
-  };
+    openGrades();
+  }
 
   return <>
     <Panel title={student.name} detail={"เลขที่ " + student.number + " · รหัส " + student.code} action={
@@ -246,7 +241,6 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
       <dl className="student-metrics">
         <div><dt><CalendarCheck size={17} /> อัตราเข้าเรียน</dt><dd>{label}
           {checked > 0 && <small>มาและสาย {attended} จาก {checked} คาบที่เช็กแล้ว</small>}</dd></div>
-        <div><dt><ClipboardList size={17} /> ส่งงานแล้ว</dt><dd>{submitted}/{assignedWork.length} <small>งานที่ได้รับ</small></dd></div>
         <div><dt><GraduationCap size={17} /> คะแนนรวม / 105 · ช่วย +{report.bonus}</dt><dd>{report.score === null ? "ยังสรุปไม่ได้" : report.score.toFixed(2)}
           {report.grade && <small>เกรด {report.grade}</small>}</dd></div>
       </dl>
@@ -259,10 +253,6 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
         <button className="icon-button" aria-label="ปิดสิ่งที่ควรติดตาม" onClick={() => dialog.current?.close()}><X size={19} /></button>
       </div>
       {!followUps && <p>ยังไม่พบรายการที่ควรติดตามจากข้อมูลที่บันทึกไว้</p>}
-      {overdue.length > 0 && <section><h3><span className="follow-up-icon peach" aria-hidden="true"><Clock3 size={17} /></span>งานเลยกำหนดส่ง · {overdue.length}</h3><ul>
-        {overdue.map(({ item }) => <li key={item.id}><div><strong>{item.name}</strong><small>กำหนดส่ง {thaiDate(item.due)} เวลา {item.due.slice(11)} น.</small></div>
-          <button className="text-button" onClick={() => openItem(item)}>เปิดงาน <ArrowRight size={15} /></button></li>)}
-      </ul></section>}
       {attendanceIssues.length > 0 && <section><h3><span className="follow-up-icon violet" aria-hidden="true"><CalendarX2 size={17} /></span>ขาดเรียนหรือมาสาย · {attendanceIssues.length}</h3><ul>
         {attendanceIssues.map(({ lesson, row }) => <li key={lesson.id}><div>
           <strong>{thaiDate(lesson.date)} · คาบ {lesson.period}</strong><small>{attendanceLabels[row.status]}{row.note && " · " + row.note}</small>
@@ -271,27 +261,24 @@ export function StudentPage({ view, student, now, openLesson, openAssignment, op
       </ul></section>}
       {lowScores.length > 0 && <section><h3><span className="follow-up-icon absent" aria-hidden="true"><TrendingDown size={17} /></span>คะแนนต่ำกว่าครึ่งหนึ่งของคะแนนเต็ม · {lowScores.length}</h3><ul>
         {lowScores.map(({ item, work }) => <li key={item.id}><div><strong>{item.name}</strong><small>ได้ {work.score}/{item.maximum} คะแนน</small></div>
-          <button className="text-button" onClick={() => openItem(item)}>{item.type === scoreItemType ? "เปิดสมุดคะแนน" : "เปิดงาน"} <ArrowRight size={15} /></button></li>)}
+          <button className="text-button" onClick={showGrades}>เปิดสมุดคะแนน <ArrowRight size={15} /></button></li>)}
       </ul></section>}
       {awaiting.length > 0 && <section><h3><span className="follow-up-icon blue" aria-hidden="true"><ClipboardCheck size={17} /></span>รายการที่ครูยังไม่ได้ลงคะแนน · {awaiting.length}</h3><ul>
         {awaiting.map(({ item }) => <li key={item.id}><strong>{item.name}</strong>
-          <button className="text-button" onClick={() => openItem(item)}>{item.type === scoreItemType ? "เปิดสมุดคะแนน" : "เปิดงาน"} <ArrowRight size={15} /></button></li>)}
+          <button className="text-button" onClick={showGrades}>เปิดสมุดคะแนน <ArrowRight size={15} /></button></li>)}
       </ul></section>}
     </dialog>
-    <Panel title="รายการงานและคะแนนรายบุคคล">
+    <Panel title="คะแนนรายบุคคล">
       {!works.size ? <Empty>ยังไม่มีรายการสำหรับนักเรียนคนนี้</Empty> : <div className="table-wrap"><table className="records student-work">
-        <thead><tr><th>รายการ</th><th>วันที่</th><th>สถานะ</th><th>คะแนน</th><th>ข้อเสนอแนะ</th><th>รายละเอียด</th></tr></thead>
+        <thead><tr><th>รายการ</th><th>วันที่ประเมิน</th><th>คะแนน</th><th>ข้อเสนอแนะ</th></tr></thead>
         <tbody>{view.assignments.flatMap(assignment => {
           const row = works.get(assignment.id);
           if (!row) return [];
-          const scoreOnly = assignment.type === scoreItemType;
-          const status = submissionStatus(row, assignment.due, now);
-          return [<tr key={assignment.id}><td>{assignment.name}{!row.active && <small>ออกจากรายชื่อผู้รับงาน</small>}</td>
-            <td data-label="วันที่">{thaiDate(scoreOnly ? assignment.assigned : assignment.due)}</td><td data-label="สถานะ">{scoreOnly ? <span className="badge neutral">คะแนนย่อย</span> :
-              <span className={"badge " + status}>{submissionLabels[status]}</span>}</td>
-            <td data-label="คะแนน">{row.score === null ? row.received || scoreOnly ? "รอคะแนน" : "—" : row.score + "/" + assignment.maximum}</td>
+          return [<tr key={assignment.id}><td>{assignment.name}{!row.active && <small>ไม่นับคะแนน</small>}</td>
+            <td data-label="วันที่">{thaiDate(assignment.assigned)}</td>
+            <td data-label="คะแนน">{row.score === null ? "รอคะแนน" : row.score + "/" + assignment.maximum}</td>
             <td data-label="ข้อเสนอแนะ">{row.feedback || "—"}</td>
-            <td>{!scoreOnly && <button className="text-button" onClick={() => openAssignment(assignment.id)}>เปิดงาน <ArrowRight size={15} /></button>}</td></tr>];
+            </tr>];
         })}</tbody>
       </table></div>}
     </Panel>

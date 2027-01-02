@@ -13,6 +13,9 @@ export async function saveClassroom(input: unknown, requestId: string, source: s
     const field = parsed.error?.issues[0]?.path.join(".");
     return { error: "กรุณาตรวจข้อมูลที่กรอก" + (field ? " (" + field + ")" : "") };
   }
+  if (parsed.data.type === "addAssignment" || parsed.data.type === "saveWork") {
+    return { error: "ระบบยกเลิกส่วนงานและการบ้านแล้ว กรุณาโหลดหน้าใหม่และใช้สมุดคะแนน" };
+  }
   try {
     const db = await updateDatabase(source, database => applyMutation(database, parsed.data, requestId));
     return { data: workspaceDashboard(db, source) };

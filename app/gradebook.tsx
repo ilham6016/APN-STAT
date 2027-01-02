@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { scoreItemType, scoreKey, type Assignment, type ClassView, type ScoreEntry } from "@/lib/classroom";
+import { scoreCategoryLabel, scoreItemType, scoreKey, type Assignment, type ClassView, type ScoreEntry } from "@/lib/classroom";
 import { prepareScoreCsv } from "@/lib/classroom-csv";
 import { CsvImport } from "./csv-import";
 import { BonusSelect } from "./bonus-select";
@@ -106,7 +106,7 @@ export function Gradebook({ view, save, busy, today, openStudent }: SaveProps & 
       commit={rows => save({ type: "saveScores", ...classFields, rows: rows.map(row => row.data) })}
       close={() => setUpload(false)} busy={busy}
     />}
-    <Panel title="สมุดคะแนนรายหมวด" detail="กรอกคะแนนงานและคะแนนช่วย แล้วกดบันทึกครั้งเดียว คะแนนช่วยใช้ร่วมกันทุกหมวด"
+    <Panel title="สมุดคะแนนรายหมวด" detail="กรอกคะแนนรายหมวดและคะแนนช่วย แล้วกดบันทึกครั้งเดียว คะแนนช่วยใช้ร่วมกันทุกหมวด"
       action={<div className="actions">
         <a className="button secondary" href={csv}><Download size={17} /> ส่งออกคะแนนดิบ</a>
         {!room.closed && <button className="button secondary" disabled={busy || changeCount > 0 || !work.some(row => row.active)}
@@ -116,10 +116,10 @@ export function Gradebook({ view, save, busy, today, openStudent }: SaveProps & 
       </div>}>
       {categories.length > 0 && <div className="category-rail" aria-label="เลือกหมวดคะแนน">
         {categories.map(row => <button type="button" key={row.id} aria-pressed={row.id === category?.id}
-          className="category-pill" onClick={() => { setCategoryId(row.id); setEditor(null); }}>{row.name}<span>{row.weight}%</span></button>)}
+          className="category-pill" onClick={() => { setCategoryId(row.id); setEditor(null); }}>{scoreCategoryLabel(row.name)}<span>{row.weight}%</span></button>)}
       </div>}
       {(editor === "new" || editedItem) && !room.closed && category && <ModalForm key={editor}
-        title={editedItem ? "แก้ไขรายการคะแนนย่อย" : "เพิ่มรายการคะแนนย่อย"} detail={category.name}
+        title={editedItem ? "แก้ไขรายการคะแนนย่อย" : "เพิ่มรายการคะแนนย่อย"} detail={scoreCategoryLabel(category.name)}
         busy={busy} dismiss={() => setEditor(null)} submitLabel={editedItem ? "บันทึกการแก้ไข" : "สร้างรายการคะแนน"}
         submit={(form, reportError) => {
         const itemFields = { ...classFields, name: str(form, "name"), maximum: Number(str(form, "maximum")) };
@@ -136,10 +136,10 @@ export function Gradebook({ view, save, busy, today, openStudent }: SaveProps & 
       {!items.length && <Empty>
         {students.length ? "หมวดนี้ยังไม่มีรายการคะแนน กดเพิ่มคะแนนย่อยเพื่อเริ่มกรอก" : "เพิ่มนักเรียนในทะเบียนเพื่อเริ่มบันทึกคะแนน"}
       </Empty>}
-      {(students.length > 0 || items.length > 0) && <div className="table-wrap gradebook-scroll" tabIndex={0} role="region" aria-label={"ตารางคะแนน " + (category?.name ?? "ชั้นเรียน")}>
+      {(students.length > 0 || items.length > 0) && <div className="table-wrap gradebook-scroll" tabIndex={0} role="region" aria-label={"ตารางคะแนน " + (category ? scoreCategoryLabel(category.name) : "ชั้นเรียน")}>
         <table className="gradebook-table">
           <thead><tr><th scope="col">นักเรียน</th><th scope="col">คะแนนช่วย / 5</th>{items.map(item => <th scope="col" key={item.id}>
-            {item.name}<small>{item.type === scoreItemType ? "คะแนนย่อย" : item.type} · เต็ม {item.maximum}</small>
+            {item.name}<small>รายการคะแนน · เต็ม {item.maximum}</small>
             {!room.closed && item.type === scoreItemType && <div className="row-controls">
               <button type="button" aria-label={"แก้ไขรายการ " + item.name} title="แก้ชื่อและคะแนนเต็ม"
                 className="icon-button" disabled={busy || changeCount > 0}
