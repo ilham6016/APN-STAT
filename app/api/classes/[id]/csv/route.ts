@@ -1,4 +1,4 @@
-import { calculateGrades, classroomView } from "@/lib/classroom";
+import { calculateGrades, classroomView, scoreCategoryLabel } from "@/lib/classroom";
 import { encodeCsv, rawScoreCsv, rosterCsv } from "@/lib/classroom-csv";
 import { dataSource, readDatabase } from "@/lib/store";
 
@@ -19,7 +19,7 @@ export async function GET(request: Request, context: RouteContext<"/api/classes/
     if (kind !== null) return new Response("ไม่รู้จักประเภทไฟล์", { status: 400 });
     const grades = calculateGrades(view);
     const lines = [
-      ["รหัสนักเรียน", "เลขที่", "ชื่อ–สกุล", ...view.categories.map(row => row.name),
+      ["รหัสนักเรียน", "เลขที่", "ชื่อ–สกุล", ...view.categories.map(row => scoreCategoryLabel(row.name)),
         "คะแนนเดิม / 100", "คะแนนช่วย / 5", "คะแนนรวม / 105", "เกรด", "รายการที่ต้องแก้"],
       ...grades.students.map(row => [
         row.student.code, String(row.student.number), row.student.name,
