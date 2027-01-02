@@ -7,6 +7,16 @@ export const attendanceLabels = {
 export const attendanceStatuses = ["unchecked", "present", "late", "leave", "absent"] as const;
 export const workTypes = ["งานในชั้นเรียน", "การบ้าน", "แบบทดสอบ", "สอบ", "อื่น ๆ"] as const;
 export const scoreItemType = "คะแนนย่อย";
+
+export function scoreCategoryLabel(name: string) {
+  switch (name.trim()) {
+    case "งานในชั้นเรียน": return "คะแนนในชั้นเรียน";
+    case "การบ้าน": return "คะแนนแบบฝึกหัด";
+    case "งาน":
+    case "งานและการบ้าน": return "รายการคะแนน";
+    default: return name;
+  }
+}
 export type AttendanceStatus = keyof typeof attendanceLabels;
 
 export type Classroom = {
@@ -146,8 +156,9 @@ export function calculateGrades(view: ClassView) {
           gradedMaximum = gradedMaximum.plus(assignment.maximum);
         }
       }
-      if (missing) issues.push(category.name + " รอคะแนน " + missing + " งาน");
-      if (category.weight > 0 && maximum.isZero()) issues.push(category.name + " ยังไม่มีงานสำหรับนักเรียน");
+      const label = scoreCategoryLabel(category.name);
+      if (missing) issues.push(label + " รอคะแนน " + missing + " รายการ");
+      if (category.weight > 0 && maximum.isZero()) issues.push(label + " ยังไม่มีรายการคะแนนสำหรับนักเรียน");
       if (!maximum.isZero() && category.weight > 0) {
         const denominator = BigInt(maximum.times(100).toFixed(0));
         const numerator = BigInt(earned.times(100).toFixed(0)) *
@@ -156,7 +167,7 @@ export function calculateGrades(view: ClassView) {
         totalDenominator *= denominator;
       }
       return {
-        id: category.id, name: category.name, earned: earned.toNumber(), maximum: maximum.toNumber(),
+        id: category.id, name: label, earned: earned.toNumber(), maximum: maximum.toNumber(),
         gradedMaximum: gradedMaximum.toNumber(), missing,
         weighted: missing || maximum.isZero() ? null : earned.div(maximum).times(category.weight).toNumber(),
       };

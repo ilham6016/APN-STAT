@@ -11,7 +11,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "สมุดชั้นเรียน",
-  description: "จัดการการเข้าเรียน งาน และคะแนนตลอดภาคเรียน",
+  description: "จัดการการเข้าเรียนและคะแนนตลอดภาคเรียน",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

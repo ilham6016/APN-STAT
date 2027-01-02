@@ -3,15 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarCheck, CalendarDays, ChartNoAxesColumnIncreasing,
-  ChevronDown, ClipboardList, Clock3, GraduationCap, LayoutGrid, Plus, RefreshCw, Settings, SlidersHorizontal, Users,
+  ChevronDown, GraduationCap, LayoutGrid, Plus, RefreshCw, Settings, SlidersHorizontal, Users,
 } from "lucide-react";
 import {
-  attendanceLabels, attendanceStatuses, attendanceTotals, bangkokNow, enrolledAt, scoreItemType, submissionStatus, thaiDate,
+  attendanceLabels, attendanceStatuses, attendanceTotals, bangkokNow, enrolledAt, thaiDate,
   type ClassView, type DashboardData, type Mutation,
 } from "@/lib/classroom";
 import { refreshClassroom, saveClassroom } from "./actions";
 import { AttendancePage } from "./attendance";
-import { AssignmentsPage } from "./assignments";
 import { GradesPage, StudentPage } from "./reports";
 import { CreateClass, Roster } from "./roster";
 import { Empty, Panel } from "./ui";
@@ -20,7 +19,6 @@ const navigation = [
   { page: "overview", label: "ภาพรวม", short: "ภาพรวม", icon: LayoutGrid },
   { page: "roster", label: "ทะเบียนนักเรียน", short: "นักเรียน", icon: Users },
   { page: "attendance", label: "เช็กชื่อ", short: "เช็กชื่อ", icon: CalendarCheck },
-  { page: "assignments", label: "งานและการบ้าน", short: "งาน", icon: ClipboardList },
   { page: "grades", label: "คะแนนและเกรด", short: "คะแนน", icon: GraduationCap },
 ] as const;
 type Page = (typeof navigation)[number]["page"] | "create" | "student";
@@ -38,7 +36,6 @@ export function Dashboard({ initial, initialRoom, initialStudent }: {
   const [page, setPage] = useState<Page>(initialStudent ? "student" : "overview");
   const [studentId, setStudentId] = useState(initialStudent);
   const [lessonId, setLessonId] = useState("");
-  const [assignmentId, setAssignmentId] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
   const [now, setNow] = useState(initial.now);
@@ -69,9 +66,8 @@ export function Dashboard({ initial, initialRoom, initialStudent }: {
   }
   function openStudent(id: string) { setStudentId(id); navigate("student"); }
   function openLesson(id: string) { setLessonId(id); navigate("attendance"); }
-  function openAssignment(id: string) { setAssignmentId(id); navigate("assignments"); }
   function selectRoom(id: string) {
-    setRoomId(id); setLessonId(""); setAssignmentId(""); setStudentId(""); navigate("overview");
+    setRoomId(id); setLessonId(""); setStudentId(""); navigate("overview");
   }
 
   async function save(mutation: Mutation, reportError?: (message: string) => void) {
@@ -102,11 +98,6 @@ export function Dashboard({ initial, initialRoom, initialStudent }: {
       }
       if (mutation.type === "deleteLesson") {
         setLessonId(current => current === mutation.lessonId ? "" : current);
-      }
-      if (mutation.type === "addAssignment") {
-        const created = result.data.rooms.find(row => row.room.id === mutation.classId)?.assignments
-          .find(row => !view?.assignments.some(item => item.id === row.id));
-        if (created) setAssignmentId(created.id);
       }
       setFeedback({ text: "บันทึกข้อมูลแล้ว", error: false });
       return true;
@@ -177,7 +168,7 @@ export function Dashboard({ initial, initialRoom, initialStudent }: {
       <nav className="navigation" aria-label="เมนูชั้นเรียน">
         {navigation.map(({ page: target, label, short, icon: Icon }) => <button key={target} type="button" aria-label={label}
           onClick={() => {
-            if (target !== page) { setAssignmentId(""); setLessonId(""); }
+            if (target !== page) { setLessonId(""); }
             navigate(target);
           }} disabled={!view}
           aria-current={(page === "student" ? "roster" : page) === target ? "page" : undefined}><Icon size={20} /><span className="nav-full">{label}</span>
@@ -210,14 +201,13 @@ export function Dashboard({ initial, initialRoom, initialStudent }: {
           <Panel title="ชั้นเรียนของฉัน" action={<button className="button primary" onClick={() => navigate("create")}><Plus size={17} /> สร้างชั้นเรียน</button>}>
             <Empty>{data.rooms.length ? "ไม่มีชั้นเรียนในภาคเรียนที่เลือก" : "เริ่มต้นด้วยการสร้างชั้นเรียนของคุณ"}</Empty>
           </Panel> : <>
-            {page === "overview" ? <Overview view={view} now={now} navigate={navigate} openLesson={openLesson} openAssignment={openAssignment} /> : <>
+            {page === "overview" ? <Overview view={view} now={now} navigate={navigate} openLesson={openLesson} /> : <>
               <div className="section-stack" key={view.room.id}>
                 {page === "roster" && <Roster view={view} save={save} busy={busy} today={now.slice(0, 10)} openStudent={openStudent} />}
                 {page === "attendance" && <AttendancePage view={view} save={save} busy={busy} today={now.slice(0, 10)} selected={lessonId} select={setLessonId} />}
-                {page === "assignments" && <AssignmentsPage view={view} save={save} busy={busy} now={now} selected={assignmentId} select={setAssignmentId} />}
                 {page === "grades" && <GradesPage view={view} save={save} busy={busy} openStudent={openStudent} today={now.slice(0, 10)} />}
                 {page === "student" && student && <StudentPage key={student.id} view={view} student={student} now={now}
-                  openLesson={openLesson} openAssignment={openAssignment} selectStudent={openStudent}
+                  openLesson={openLesson} selectStudent={openStudent}
                   openGrades={() => navigate("grades")} openRoster={() => navigate("roster")} />}
               </div>
             </>}
@@ -229,18 +219,11 @@ export function Dashboard({ initial, initialRoom, initialStudent }: {
   </div>;
 }
 
-function Overview({ view, now, navigate, openLesson, openAssignment }: {
+function Overview({ view, now, navigate, openLesson }: {
   view: ClassView; now: string; navigate: (page: Page) => void;
-  openLesson: (id: string) => void; openAssignment: (id: string) => void;
+  openLesson: (id: string) => void;
 }) {
-  const { room, lessons, attendance, students, work } = view;
-  const assignments = view.assignments.filter(row => row.type !== scoreItemType);
-  const dueById = new Map(assignments.map(row => [row.id, row.due]));
-  const active = work.filter(row => row.active && dueById.has(row.assignmentId));
-  const received = active.filter(row => row.received).length;
-  const submittedPercent = active.length ? Math.round(received / active.length * 100) : 0;
-  const overdue = active.filter(row => submissionStatus(row, dueById.get(row.assignmentId) ?? now, now) === "overdue");
-  const awaiting = active.filter(row => row.received && row.score === null);
+  const { room, lessons, attendance, students } = view;
   const latest = lessons[0];
   const recent = lessons.slice(0, 5).map(lesson => ({
     lesson, rows: attendance.filter(row => row.lessonId === lesson.id),
@@ -251,8 +234,6 @@ function Overview({ view, now, navigate, openLesson, openAssignment }: {
   const stats = [
     { label: "นักเรียนปัจจุบัน", value: students.filter(row => enrolledAt(row, now.slice(0, 10))).length, unit: "คน", icon: Users, tone: "violet", target: "roster" },
     { label: "คาบที่บันทึก", value: lessons.length, unit: "คาบ", icon: CalendarCheck, tone: "mint", target: "attendance" },
-    { label: "รายการค้างส่ง", value: overdue.length, unit: "รายการ", icon: Clock3, tone: "peach", target: "assignments" },
-    { label: "ส่งแล้วรอตรวจ", value: awaiting.length, unit: "รายการ", icon: ClipboardList, tone: "blue", target: "assignments" },
   ] as const;
   return <div className="section-stack">
     <section className="class-banner">
@@ -266,7 +247,7 @@ function Overview({ view, now, navigate, openLesson, openAssignment }: {
         <div className="actions">
           {room.closed ? <button className="button banner-primary" onClick={() => navigate("grades")}><ArrowDownToLine size={17} /> ดูผลภาคเรียน</button> :
             <button className="button banner-primary" onClick={() => navigate("attendance")}><CalendarCheck size={17} /> เช็กชื่อรายคาบ</button>}
-          <button className="button banner-secondary" onClick={() => navigate("assignments")}>งานและการบ้าน <ArrowRight size={16} /></button>
+          <button className="button banner-secondary" onClick={() => navigate("roster")}>ทะเบียนนักเรียน <ArrowRight size={16} /></button>
         </div>
       </div>
     </section>
@@ -297,22 +278,6 @@ function Overview({ view, now, navigate, openLesson, openAssignment }: {
           </div>
         </div>}
         {latest && <div className="panel-link"><button className="text-button" onClick={() => navigate("attendance")}>ดูประวัติการเช็กชื่อ <ArrowRight size={15} /></button></div>}
-      </Panel>
-      <Panel title="งานที่ต้องติดตาม" detail="เรียงตามกำหนดส่ง" action={active.length ?
-        <div className="chart-kpi submissions"><strong>{submittedPercent}%</strong><small>ส่งแล้ว {received}/{active.length} รายการ</small></div> :
-        <span className="section-icon"><ClipboardList size={20} /></span>}>
-        {active.length > 0 && <div className="bar submission-bar" aria-hidden="true"><span style={{ width: submittedPercent + "%" }} /></div>}
-        {assignments.length ? <div className="task-list">{[...assignments].sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4).map(item => {
-          const lateCount = overdue.filter(row => row.assignmentId === item.id).length;
-          const waiting = awaiting.filter(row => row.assignmentId === item.id).length;
-          return <button className="task-row" key={item.id} onClick={() => openAssignment(item.id)}>
-            <span className="soft-icon"><ClipboardList size={18} /></span>
-            <span className="task-title"><strong>{item.name}</strong><small>{thaiDate(item.due)} · {item.due.slice(11)} น.</small></span>
-            {lateCount ? <span className="badge overdue">ค้าง {lateCount}</span> :
-              waiting ? <span className="badge amber">รอตรวจ {waiting}</span> : <ArrowRight size={16} />}
-          </button>;
-        })}</div> : <Empty>ยังไม่มีงานที่มอบหมาย</Empty>}
-        <div className="panel-link"><button className="text-button" onClick={() => navigate("assignments")}>ดูงานทั้งหมด <ArrowRight size={15} /></button></div>
       </Panel>
     </div>
   </div>;
