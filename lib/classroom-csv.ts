@@ -1,7 +1,7 @@
-import { scoreKey, studentInput, type ClassView, type ScoreEntry, type StudentInput } from "./classroom";
+import { scoreCategoryLabel, scoreKey, scoreRecordLabel, studentInput, type ClassView, type ScoreEntry, type StudentInput } from "./classroom";
 
 export const studentColumns = ["student_code", "number", "full_name", "joined", "left"];
-const scoreColumns = ["student_code", "score_item_id", "category", "item", "max_score", "score"];
+const scoreColumns = ["student_code", "score_item_id", "category", "item", "max_score", "score", "ประเภท"];
 const spreadsheetFormula = /^[\s]*[=+@-]|^[\t\r\n]/u;
 
 export function encodeCsv(rows: (string | number)[][]) {
@@ -105,12 +105,13 @@ export function prepareRosterCsv(input: string, view: ClassView, defaultDate: st
 
 export function rawScoreCsv(view: ClassView) {
   const items = new Map(view.assignments.map(row => [row.id, row]));
-  const categories = new Map(view.categories.map(row => [row.id, row.name]));
+  const categories = new Map(view.categories.map(row => [row.id, scoreCategoryLabel(row.name)]));
   const students = new Map(view.students.map(row => [row.id, row.code]));
   return encodeCsv([scoreColumns, ...view.work.filter(row => row.active).flatMap(row => {
     const item = items.get(row.assignmentId);
     const code = students.get(row.studentId);
-    return item && code ? [[code, item.id, categories.get(item.categoryId) ?? "", item.name, item.maximum, row.score ?? ""]] : [];
+    return item && code ? [[code, item.id, categories.get(item.categoryId) ?? "", item.name, item.maximum,
+      row.score ?? "", scoreRecordLabel]] : [];
   })]);
 }
 

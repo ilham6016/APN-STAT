@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { scoreCategoryLabel, scoreItemType, scoreKey, type Assignment, type ClassView, type ScoreEntry } from "@/lib/classroom";
+import { scoreCategoryLabel, scoreItemType, scoreKey, scoreRecordLabel, type Assignment, type ClassView, type ScoreEntry } from "@/lib/classroom";
 import { prepareScoreCsv } from "@/lib/classroom-csv";
 import { CsvImport } from "./csv-import";
 import { BonusSelect } from "./bonus-select";
@@ -139,7 +139,7 @@ export function Gradebook({ view, save, busy, today, openStudent }: SaveProps & 
       {(students.length > 0 || items.length > 0) && <div className="table-wrap gradebook-scroll" tabIndex={0} role="region" aria-label={"ตารางคะแนน " + (category ? scoreCategoryLabel(category.name) : "ชั้นเรียน")}>
         <table className="gradebook-table">
           <thead><tr><th scope="col">นักเรียน</th><th scope="col">คะแนนช่วย / 5</th>{items.map(item => <th scope="col" key={item.id}>
-            {item.name}<small>รายการคะแนน · เต็ม {item.maximum}</small>
+            {item.name}<small>{scoreRecordLabel} · เต็ม {item.maximum}</small>
             {!room.closed && item.type === scoreItemType && <div className="row-controls">
               <button type="button" aria-label={"แก้ไขรายการ " + item.name} title="แก้ชื่อและคะแนนเต็ม"
                 className="icon-button" disabled={busy || changeCount > 0}

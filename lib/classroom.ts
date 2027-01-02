@@ -7,13 +7,14 @@ export const attendanceLabels = {
 export const attendanceStatuses = ["unchecked", "present", "late", "leave", "absent"] as const;
 export const workTypes = ["งานในชั้นเรียน", "การบ้าน", "แบบทดสอบ", "สอบ", "อื่น ๆ"] as const;
 export const scoreItemType = "คะแนนย่อย";
+export const scoreRecordLabel = "รายการคะแนน";
 
 export function scoreCategoryLabel(name: string) {
   switch (name.trim()) {
     case "งานในชั้นเรียน": return "คะแนนในชั้นเรียน";
     case "การบ้าน": return "คะแนนแบบฝึกหัด";
     case "งาน":
-    case "งานและการบ้าน": return "รายการคะแนน";
+    case "งานและการบ้าน": return scoreRecordLabel;
     default: return name;
   }
 }
